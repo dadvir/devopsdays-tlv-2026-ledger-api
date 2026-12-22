@@ -177,3 +177,69 @@ test_deny_staging_critical if {
 test_allow_staging_no_critical if {
 	not ("security-scan has critical findings" in deny) with input as staging_input_ok
 }
+
+# ---------------------------------------------------------------------------
+# PROD helpers
+# ---------------------------------------------------------------------------
+
+good_release_approval_rm := {
+	"kind": "release-approval",
+	"verified": true,
+	"signer": "test",
+	"predicate": {"approver": "Rita Release-Manager", "role": "Release Manager", "ticket": "CHG0012345"},
+}
+
+good_release_approval_dev := {
+	"kind": "release-approval",
+	"verified": true,
+	"signer": "test",
+	"predicate": {"approver": "Dave Developer", "role": "Developer", "ticket": "CHG0099999"},
+}
+
+prod_input_ok := {
+	"stage": "PROD",
+	"expected_tree": "abc123",
+	"evidence": [good_build_identity, good_unit_test, good_security_scan, good_release_approval_rm],
+}
+
+# ---------------------------------------------------------------------------
+# Rule 6a: PROD requires release-approval
+# ---------------------------------------------------------------------------
+
+test_deny_prod_no_approval if {
+	"no verified release-approval evidence" in deny with input as {
+		"stage": "PROD",
+		"expected_tree": "abc123",
+		"evidence": [good_build_identity, good_unit_test, good_security_scan],
+	}
+}
+
+test_allow_staging_no_approval_required if {
+	not ("no verified release-approval evidence" in deny) with input as staging_input_ok
+}
+
+# ---------------------------------------------------------------------------
+# Rule 6b: PROD approval must be from Release Manager
+# ---------------------------------------------------------------------------
+
+test_deny_prod_wrong_role if {
+	d := deny with input as {
+		"stage": "PROD",
+		"expected_tree": "abc123",
+		"evidence": [good_build_identity, good_unit_test, good_security_scan, good_release_approval_dev],
+	}
+	some msg in d
+	startswith(msg, "no release-approval by a Release Manager")
+}
+
+test_allow_prod_correct_role if {
+	allow with input as prod_input_ok
+}
+
+test_allow_prod_wrong_role_plus_correct if {
+	allow with input as {
+		"stage": "PROD",
+		"expected_tree": "abc123",
+		"evidence": [good_build_identity, good_unit_test, good_security_scan, good_release_approval_dev, good_release_approval_rm],
+	}
+}
